@@ -2,45 +2,91 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 
-# Set page configuration
-st.set_page_config(page_title="Dashboard", layout="wide")
-
-# Title
-st.title("Omer's Dashboard")
-
-# Sidebar
-st.sidebar.header("Filters")
-selected_metric = st.sidebar.selectbox(
-    "Select Metric",
-    ["Sales", "Revenue", "Users", "Engagement"]
+# Title and Description
+st.set_page_config(page_title="Titanic Dashboard", layout="wide")
+st.title("🚢 Titanic Dataset Dashboard")
+st.markdown(
+    """
+    Explore survival and demographic insights from the Titanic dataset.
+    *Filter by class, gender, and visualize key statistics interactively!*
+    """
 )
 
-# Create sample data
-data = {
-    'Month': ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
-    'Sales': [120, 150, 180, 160, 200, 220],
-    'Revenue': [12000, 15000, 18000, 16000, 20000, 22000],
-    'Users': [500, 650, 800, 750, 900, 1000],
-    'Engagement': [65, 70, 75, 72, 80, 85]
-}
-df = pd.DataFrame(data)
+# Load Titanic Data
+@st.cache_data
+def load_data():
+    url = "https://raw.githubusercontent.com/datasciencedojo/datasets/master/titanic.csv"
+    return pd.read_csv(url)
 
-# Metrics row
-col1, col2, col3, col4 = st.columns(4)
-with col1:
-    st.metric("Total Sales", f"{df['Sales'].sum()}", "+12%")
-with col2:
-    st.metric("Total Revenue", f"${df['Revenue'].sum():,}", "+15%")
-with col3:
-    st.metric("Total Users", f"{df['Users'].sum():,}", "+18%")
-with col4:
-    st.metric("Avg Engagement", f"{df['Engagement'].mean():.1f}%", "+8%")
+df = load_data()
 
-# Charts
-st.subheader(f"{selected_metric} Over Time")
-fig = px.line(df, x='Month', y=selected_metric, markers=True)
-st.plotly_chart(fig, use_container_width=True)
+# Sidebar Filters
+st.sidebar.header("Filter")
+pclass = st.sidebar.multiselect(
+    "Passenger Class",
+    options=df["Pclass"].sort_values().unique(),
+    default=df["Pclass"].sort_values().unique(),
+)
+sex = st.sidebar.multiselect(
+    "Sex",
+    options=df["Sex"].unique(),
+    default=df["Sex"].unique(),
+)
+embarked = st.sidebar.multiselect(
+    "Port of Embarkation",
+    options=df["Embarked"].dropna().unique(),
+    default=df["Embarked"].dropna().unique(),
+)
 
-# Data table
-st.subheader("Data Table")
-st.dataframe(df, use_container_width=True)
+filtered_df = df[
+    df["Pclass"].isin(pclass) &
+    df["Sex"].isin(sex) &
+    df["Embarked"].isin(embarked)
+]
+
+# KPI Metrics
+col1, col2, col3 = st.columns(3)
+total_passengers = len(filtered_df)
+survived = filtered_df["Survived"].sum()
+survival_rate = round((survived / total_passengers) * 100, 1) if total_passengers > 0 else 0
+
+col1.metric("Total Passengers", f"{total_passengers}")
+col2.metric("Survived", f"{survived}")
+col3.metric("Survival Rate (%)", f"{survival_rate}")
+
+# Visualization Section
+st.subheader("Survival Distribution by Class & Gender")
+fig1 = px.histogram(
+    filtered_df, 
+    x="Pclass", color="Survived",
+    barmode="group", 
+    facet_col="Sex", 
+    category_orders={"Pclass": [1,2,3]},
+    labels={"Survived": "Survived"},
+)
+st.plotly_chart(fig1, use_container_width=True)
+
+st.subheader("Age Distribution")
+fig2 = px.histogram(
+    filtered_df, 
+    x="Age", nbins=30, 
+    color="Survived", 
+    labels={"Survived": "Survived"},
+    barmode="overlay", 
+    opacity=0.7
+)
+st.plotly_chart(fig2, use_container_width=True)
+
+st.subheader("Fare vs. Age Scatter Plot")
+fig3 = px.scatter(
+    filtered_df, x="Age", y="Fare", color="Survived",
+    hover_data=["Name", "Pclass", "Sex"],
+    labels={"Survived": "Survived"}
+)
+st.plotly_chart(fig3, use_container_width=True)
+
+# Show Data Table
+st.subheader("Filtered Data Table")
+st.dataframe(
+    filtered_df[["PassengerId", "Name", "Sex", "Age", "Pclass", "Fare", "Survived", "Embarked"]]
+)
